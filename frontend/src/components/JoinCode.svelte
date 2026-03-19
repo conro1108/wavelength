@@ -10,16 +10,12 @@
   let chars = $state<string[]>(['', '', '', '', '', '']);
   let inputs = $state<(HTMLInputElement | null)[]>(new Array(6).fill(null));
 
-  // Sync chars → value
-  $effect(() => {
-    value = chars.join('').toUpperCase();
-  });
-
-  // Sync value → chars (e.g. from URL param)
+  // Sync value → chars (value is the source of truth)
   $effect(() => {
     const upper = value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (upper !== chars.join('')) {
-      chars = upper.padEnd(6, '').slice(0, 6).split('');
+    const padded = upper.padEnd(6, '').slice(0, 6);
+    if (padded !== chars.join('')) {
+      chars = padded.split('');
     }
   });
 
@@ -28,21 +24,25 @@
     const raw = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
     if (raw.length === 0) {
-      chars[index] = '';
+      const newChars = [...chars];
+      newChars[index] = '';
+      value = newChars.join('');
       return;
     }
 
     // Handle paste of full code
     if (raw.length > 1) {
       const combined = raw.slice(0, 6);
-      chars = combined.padEnd(6, '').slice(0, 6).split('');
+      value = combined.padEnd(6, '').slice(0, 6);
       // Focus last filled or next empty
       const nextFocus = Math.min(combined.length, 5);
       inputs[nextFocus]?.focus();
       return;
     }
 
-    chars[index] = raw;
+    const newChars = [...chars];
+    newChars[index] = raw;
+    value = newChars.join('');
     if (index < 5) {
       inputs[index + 1]?.focus();
     }
@@ -51,7 +51,9 @@
   function handleKeyDown(index: number, e: KeyboardEvent) {
     if (e.key === 'Backspace' && !chars[index] && index > 0) {
       e.preventDefault();
-      chars[index - 1] = '';
+      const newChars = [...chars];
+      newChars[index - 1] = '';
+      value = newChars.join('');
       inputs[index - 1]?.focus();
     } else if (e.key === 'ArrowLeft' && index > 0) {
       inputs[index - 1]?.focus();
@@ -66,7 +68,7 @@
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, '')
       .slice(0, 6);
-    chars = pasted.padEnd(6, '').slice(0, 6).split('');
+    value = pasted.padEnd(6, '').slice(0, 6);
     const nextFocus = Math.min(pasted.length, 5);
     inputs[nextFocus]?.focus();
   }

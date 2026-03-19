@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { authStore } from '$lib/stores/auth';
+  import { authStore, waitForAuth } from '$lib/stores/auth';
   import { api, ApiError } from '$lib/api';
   import PromptForm from '../../../components/PromptForm.svelte';
   import Spectrum from '../../../components/Spectrum.svelte';
@@ -50,11 +50,7 @@
   ];
 
   onMount(async () => {
-    let attempts = 0;
-    while (!authStore.isLoaded && attempts < 50) {
-      await new Promise((r) => setTimeout(r, 100));
-      attempts++;
-    }
+    await waitForAuth();
 
     if (!authStore.isSignedIn) {
       await goto('/sign-in');
@@ -118,9 +114,10 @@
       const session = await api.createSession(
         {
           name: sessionName.trim(),
-          prompts: validPrompts.map((p) => ({
+          prompts: validPrompts.map((p, i) => ({
             leftLabel: p.leftLabel.trim(),
-            rightLabel: p.rightLabel.trim()
+            rightLabel: p.rightLabel.trim(),
+            orderNum: i
           })),
           anonymous,
           timerSeconds: timerEnabled && timerSeconds ? timerSeconds : undefined

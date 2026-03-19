@@ -1,17 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { authStore } from '$lib/stores/auth';
+  import { authStore, waitForAuth } from '$lib/stores/auth';
 
   let container = $state<HTMLDivElement | null>(null);
   let mounted = $state(false);
 
   onMount(async () => {
-    let attempts = 0;
-    while (!authStore.isLoaded && attempts < 50) {
-      await new Promise((r) => setTimeout(r, 100));
-      attempts++;
-    }
+    await waitForAuth();
 
     if (authStore.isSignedIn) {
       await goto('/dashboard');
@@ -51,7 +47,7 @@
     <div bind:this={container}></div>
 
     <p class="mt-6 text-center text-sm text-slate-500">
-      Already have an account?{' '}
+      Already have an account?
       <a href="/sign-in" class="text-indigo-400 transition-colors hover:text-indigo-300">
         Sign in
       </a>

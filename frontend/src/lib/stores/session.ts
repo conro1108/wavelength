@@ -56,6 +56,9 @@ function createSessionStore() {
   function handleEvent(event: ServerEvent): void {
     switch (event.type) {
       case 'state_snapshot': {
+        if (event.session) {
+          state.session = event.session;
+        }
         state.participants = event.participants;
         state.currentRound = event.round ?? null;
         state.responseCount = event.responseCount;
@@ -169,7 +172,7 @@ function createSessionStore() {
       if (authStore.isSignedIn) {
         const token = await authStore.getToken();
         if (token) {
-          const resp = await api.getWsTicket(token);
+          const resp = await api.getWsTicket(sessionId, token);
           return resp.ticket;
         }
       }
@@ -180,10 +183,11 @@ function createSessionStore() {
     ws = new WavelengthWebSocket(sessionId, ticketFetcher);
 
     ws.onStatusChange((status) => {
+      const previousStatus = state.wsStatus;
       state.wsStatus = status;
       if (status === 'reconnecting') {
-        addToast('Connection lost. Reconnecting…', 'warning');
-      } else if (status === 'connected' && state.wsStatus === 'reconnecting') {
+        addToast('Connection lost. Reconnecting...', 'warning');
+      } else if (status === 'connected' && previousStatus === 'reconnecting') {
         addToast('Reconnected!', 'success');
       }
     });

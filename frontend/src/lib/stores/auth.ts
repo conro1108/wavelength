@@ -118,3 +118,12 @@ function createAuthStore() {
 }
 
 export const authStore = createAuthStore();
+
+export async function waitForAuth(maxAttempts = 50, intervalMs = 100): Promise<boolean> {
+  let attempts = 0;
+  while (!authStore.isLoaded && attempts < maxAttempts) {
+    await new Promise((r) => setTimeout(r, intervalMs));
+    attempts++;
+  }
+  return authStore.isLoaded;
+}

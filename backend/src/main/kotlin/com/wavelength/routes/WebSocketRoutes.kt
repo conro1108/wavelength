@@ -1,12 +1,15 @@
 package com.wavelength.routes
 
 import com.wavelength.models.*
+import com.wavelength.plugins.AUTH_JWT
 import com.wavelength.services.AuthService
 import com.wavelength.services.RealtimeService
 import com.wavelength.services.RoundService
 import com.wavelength.services.SessionService
+import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
+import io.ktor.server.plugins.ratelimit.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -19,10 +22,8 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.slf4j.LoggerFactory
-import io.ktor.http.*
-import com.wavelength.plugins.AUTH_JWT
 
-private val log = org.slf4j.LoggerFactory.getLogger("WebSocketRoutes")
+private val log = LoggerFactory.getLogger("WebSocketRoutes")
 
 private val json = Json {
     ignoreUnknownKeys = true
@@ -39,64 +40,76 @@ fun Route.wsTicketRoutes(
 
         // POST /api/ws-ticket — exchange JWT for WS ticket (authenticated users)
         authenticate(AUTH_JWT) {
-            post {
-                val principal = call.principal<UserIdPrincipal>()!!
-                val clerkUserId = principal.name
+            rateLimit(RateLimitName("general")) {
+                post {
+                    val principal = call.principal<UserIdPrincipal>()!!
+                    val clerkUserId = principal.name
 
-                // Expect sessionId in the request body
-                val body = try {
-                    call.receive<JsonObject>()
-                } catch (e: Exception) {
-                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Request body must include session_id"))
+                    // Expect sessionId in the request body
+                    val body = try {
+                        call.receive<JsonObject>()
+                    } catch (e: Exception) {
+                        return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Request body must include sessionId"))
+                    }
+
+                    val sessionId = body["sessionId"]?.jsonPrimitive?.content
+                        ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "sessionId is required"))
+
+                    val session = sessionService.getSession(sessionId)
+                        ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Session not found"))
+
+                    val user = sessionService.getUserByClerkId(clerkUserId)
+                        ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "User not found — ensure user is registered"))
+
+                    // Find the participant record for this user in this session
+                    val participant = sessionService.getParticipantByUserId(sessionId, user.id)
+                        ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "User is not a participant in this session"))
+
+                    val ticket = authService.issueAuthTicket(
+                        participantId = participant.id,
+                        userId = user.id,
+                        sessionId = sessionId,
+                    )
+
+                    call.respond(WsTicketResponse(ticket = ticket.ticket, expiresInSeconds = 30))
                 }
-
-                val sessionId = body["session_id"]?.jsonPrimitive?.content
-                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "session_id is required"))
-
-                val session = sessionService.getSession(sessionId)
-                    ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Session not found"))
-
-                val user = sessionService.getUserByClerkId(clerkUserId)
-                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "User not found — ensure user is registered"))
-
-                // Find the participant record for this user in this session
-                val participant = sessionService.getParticipantByUserId(sessionId, user.id)
-                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "User is not a participant in this session"))
-
-                val ticket = authService.issueAuthTicket(
-                    participantId = participant.id,
-                    userId = user.id,
-                    sessionId = sessionId,
-                )
-
-                call.respond(WsTicketResponse(ticket = ticket.ticket, expires_in_seconds = 30))
             }
         }
 
-        // POST /api/ws-ticket/guest — get WS ticket for guest
-        post("/guest") {
-            val body = try {
-                call.receive<JsonObject>()
-            } catch (e: Exception) {
-                return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Request body must include participant_id"))
+        // POST /api/ws-ticket/guest — get WS ticket for guest (M1: require participantToken)
+        rateLimit(RateLimitName("join")) {
+            post("/guest") {
+                val body = try {
+                    call.receive<JsonObject>()
+                } catch (e: Exception) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Request body must include participantId and participantToken"))
+                }
+
+                val participantId = body["participantId"]?.jsonPrimitive?.content
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "participantId is required"))
+
+                val participantToken = body["participantToken"]?.jsonPrimitive?.content
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "participantToken is required"))
+
+                val participant = sessionService.getParticipant(participantId)
+                    ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Participant not found"))
+
+                // Validate participantToken matches (M1)
+                if (participant.participantToken != participantToken) {
+                    return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Invalid participant token"))
+                }
+
+                if (!participant.isGuest) {
+                    return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Use the authenticated ticket endpoint for non-guest participants"))
+                }
+
+                val ticket = authService.issueGuestTicket(
+                    participantId = participantId,
+                    sessionId = participant.sessionId,
+                )
+
+                call.respond(WsTicketResponse(ticket = ticket.ticket, expiresInSeconds = 30))
             }
-
-            val participantId = body["participant_id"]?.jsonPrimitive?.content
-                ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "participant_id is required"))
-
-            val participant = sessionService.getParticipant(participantId)
-                ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Participant not found"))
-
-            if (!participant.is_guest) {
-                return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Use the authenticated ticket endpoint for non-guest participants"))
-            }
-
-            val ticket = authService.issueGuestTicket(
-                participantId = participantId,
-                sessionId = participant.session_id,
-            )
-
-            call.respond(WsTicketResponse(ticket = ticket.ticket, expires_in_seconds = 30))
         }
     }
 }
@@ -176,8 +189,8 @@ private suspend fun DefaultWebSocketServerSession.sendStateSnapshot(
     sessionService: SessionService,
     realtimeService: RealtimeService,
 ) {
-    val currentRound = session.current_round_id?.let { sessionService.getRound(it) }
-    val currentPrompt = currentRound?.let { sessionService.getPrompt(it.prompt_id) }
+    val currentRound = session.currentRoundId?.let { sessionService.getRound(it) }
+    val currentPrompt = currentRound?.let { sessionService.getPrompt(it.promptId) }
     val participants = sessionService.getParticipants(session.id)
     val responseCount = if (currentRound != null && currentRound.status == "active") {
         sessionService.getResponseCount(currentRound.id)
@@ -192,8 +205,8 @@ private suspend fun DefaultWebSocketServerSession.sendStateSnapshot(
             round = currentRound,
             prompt = currentPrompt,
             participants = participants,
-            response_count = responseCount,
-            total_participants = participants.size,
+            responseCount = responseCount,
+            totalParticipants = participants.size,
         ),
     )
 }
@@ -243,13 +256,13 @@ private suspend fun handleSubmitResponse(
     roundService: RoundService,
     realtimeService: RealtimeService,
 ) {
-    val roundId = payload["round_id"]?.jsonPrimitive?.content
+    val roundId = payload["roundId"]?.jsonPrimitive?.content
     val value = payload["value"]?.jsonPrimitive?.content?.toDoubleOrNull()
 
     if (roundId == null || value == null) {
         realtimeService.sendToParticipant(
             sessionId, participantId, "error",
-            ErrorPayload(message = "submit_response requires round_id and value", code = "INVALID_PAYLOAD")
+            ErrorPayload(message = "submit_response requires roundId and value", code = "INVALID_PAYLOAD")
         )
         return
     }
@@ -322,7 +335,7 @@ private suspend fun handleReveal(
         return
     }
 
-    val currentRoundId = session.current_round_id
+    val currentRoundId = session.currentRoundId
     if (currentRoundId == null) {
         realtimeService.sendToParticipant(
             sessionId, participantId, "error",
@@ -377,5 +390,5 @@ private suspend fun handleEndSession(
  */
 private fun isFacilitator(session: com.wavelength.models.Session, userId: String?): Boolean {
     if (userId == null) return false
-    return session.facilitator_id == userId
+    return session.facilitatorId == userId
 }

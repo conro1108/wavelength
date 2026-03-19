@@ -15,8 +15,10 @@ class RoundService(
 ) {
     private val log = LoggerFactory.getLogger(RoundService::class.java)
 
-    // Active auto-reveal jobs keyed by roundId
+    // Active auto-reveal jobs keyed by "sessionId:roundId" to avoid cross-session collisions (M8)
     private val autoRevealJobs = ConcurrentHashMap<String, Job>()
+
+    private fun autoRevealKey(sessionId: String, roundId: String) = "$sessionId:$roundId"
 
     suspend fun startRound(session: Session, promptId: String): Round {
         // Create round and point session to it
@@ -36,15 +38,15 @@ class RoundService(
             sessionId = session.id,
             type = "round_started",
             payload = RoundStartedPayload(
-                round_id = round.id,
+                roundId = round.id,
                 prompt = prompt,
-                timer_seconds = session.timer_seconds,
+                timerSeconds = session.timerSeconds,
             ),
         )
 
         // Schedule auto-reveal if session has a timer
-        if (session.timer_seconds != null && session.timer_seconds > 0) {
-            scheduleAutoReveal(session, round, session.timer_seconds)
+        if (session.timerSeconds != null && session.timerSeconds > 0) {
+            scheduleAutoReveal(session, round, session.timerSeconds)
         }
 
         return round
@@ -52,15 +54,15 @@ class RoundService(
 
     suspend fun advanceRound(session: Session, facilitatorParticipantId: String): Round {
         // Determine next prompt
-        val currentRound = session.current_round_id?.let { sessionService.getRound(it) }
-        val currentPrompt = currentRound?.let { sessionService.getPrompt(it.prompt_id) }
-        val nextOrderNum = currentPrompt?.order_num ?: -1
+        val currentRound = session.currentRoundId?.let { sessionService.getRound(it) }
+        val currentPrompt = currentRound?.let { sessionService.getPrompt(it.promptId) }
+        val nextOrderNum = currentPrompt?.orderNum ?: -1
 
         val nextPrompt = sessionService.getNextPrompt(session.id, nextOrderNum)
             ?: error("No more prompts available in session ${session.id}")
 
         // Cancel any pending auto-reveal for old round
-        currentRound?.let { cancelAutoReveal(it.id) }
+        currentRound?.let { cancelAutoReveal(session.id, it.id) }
 
         return startRound(session, nextPrompt.id)
     }
@@ -76,7 +78,7 @@ class RoundService(
         val round = sessionService.getRound(roundId)
             ?: error("Round $roundId not found")
         check(round.status == "active") { "Round is not accepting responses (status=${round.status})" }
-        check(round.session_id == sessionId) { "Round does not belong to session $sessionId" }
+        check(round.sessionId == sessionId) { "Round does not belong to session $sessionId" }
 
         sessionService.upsertResponse(roundId, participantId, value)
 
@@ -93,10 +95,6 @@ class RoundService(
             payload = payload,
         )
 
-        // If all participants have responded, we could auto-reveal regardless of timer
-        // But per design, timer expiry drives reveal — facilitator can also trigger manually
-        // We'll leave auto-reveal to the timer / facilitator action
-
         return payload
     }
 
@@ -104,10 +102,10 @@ class RoundService(
         val round = sessionService.getRound(roundId)
             ?: error("Round $roundId not found")
         check(round.status == "active") { "Round is not active (status=${round.status})" }
-        check(round.session_id == session.id) { "Round does not belong to this session" }
+        check(round.sessionId == session.id) { "Round does not belong to this session" }
 
         // Cancel timer if running
-        cancelAutoReveal(roundId)
+        cancelAutoReveal(session.id, roundId)
 
         // Update round status to revealed
         sessionService.updateRoundStatus(roundId, "revealed")
@@ -119,16 +117,16 @@ class RoundService(
         val revealedResponses = if (session.anonymous) {
             responses.map { r ->
                 RevealedResponse(
-                    participant_id = r.participant_id,
-                    display_name = null,
+                    participantId = r.participantId,
+                    displayName = null,
                     value = r.value,
                 )
             }.shuffled()
         } else {
             responses.map { r ->
                 RevealedResponse(
-                    participant_id = r.participant_id,
-                    display_name = participantMap[r.participant_id]?.display_name,
+                    participantId = r.participantId,
+                    displayName = participantMap[r.participantId]?.displayName,
                     value = r.value,
                 )
             }
@@ -137,7 +135,7 @@ class RoundService(
         val stats = sessionService.computeStats(responses, participants.size)
 
         val payload = RoundRevealedPayload(
-            round_id = roundId,
+            roundId = roundId,
             responses = revealedResponses,
             stats = stats,
         )
@@ -160,20 +158,21 @@ class RoundService(
         realtimeService.broadcast(
             sessionId = session.id,
             type = "session_ended",
-            payload = SessionEndedPayload(session_id = session.id),
+            payload = SessionEndedPayload(sessionId = session.id),
         )
     }
 
     // ─── Auto-reveal timer ────────────────────────────────────────────────────
 
     private fun scheduleAutoReveal(session: Session, round: Round, timerSeconds: Int) {
+        val key = autoRevealKey(session.id, round.id)
         val job = scope.launch {
             try {
                 delay(timerSeconds * 1000L)
                 // Re-fetch session and round to ensure they haven't changed
                 val currentSession = sessionService.getSession(session.id) ?: return@launch
                 val currentRound = sessionService.getRound(round.id) ?: return@launch
-                if (currentRound.status == "active" && currentSession.current_round_id == round.id) {
+                if (currentRound.status == "active" && currentSession.currentRoundId == round.id) {
                     log.info("Auto-revealing round ${round.id} after ${timerSeconds}s timer")
                     revealRound(currentSession, round.id)
                 }
@@ -182,26 +181,23 @@ class RoundService(
             } catch (e: Exception) {
                 log.error("Auto-reveal error for round ${round.id}: ${e.message}", e)
             } finally {
-                autoRevealJobs.remove(round.id)
+                autoRevealJobs.remove(key)
             }
         }
-        autoRevealJobs[round.id] = job
+        autoRevealJobs[key] = job
         log.debug("Scheduled auto-reveal for round ${round.id} in ${timerSeconds}s")
     }
 
-    private fun cancelAutoReveal(roundId: String) {
-        autoRevealJobs.remove(roundId)?.cancel()
+    private fun cancelAutoReveal(sessionId: String, roundId: String) {
+        autoRevealJobs.remove(autoRevealKey(sessionId, roundId))?.cancel()
     }
 
     private fun cancelAllAutoRevealsForSession(sessionId: String) {
-        // We'd need a reverse-index to do this efficiently; for now iterate all jobs
-        // In practice, only one round is active per session at a time
-        autoRevealJobs.keys.toList().forEach { roundId ->
-            autoRevealJobs[roundId]?.let { job ->
-                // Best effort: cancel all — the round check inside will guard correctness
-                job.cancel()
-                autoRevealJobs.remove(roundId)
+        val prefix = "$sessionId:"
+        autoRevealJobs.keys
+            .filter { it.startsWith(prefix) }
+            .forEach { key ->
+                autoRevealJobs.remove(key)?.cancel()
             }
-        }
     }
 }

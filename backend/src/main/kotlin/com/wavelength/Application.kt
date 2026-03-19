@@ -7,6 +7,7 @@ import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.gotrue.GoTrue
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
+import io.github.jan.supabase.serializer.KotlinXSerializer
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
@@ -14,6 +15,7 @@ import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.callloging.*
 import io.ktor.server.plugins.cors.routing.*
+import io.ktor.server.plugins.ratelimit.*
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
 import io.ktor.server.websocket.*
@@ -22,9 +24,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNamingStrategy
 import org.slf4j.LoggerFactory
 import org.slf4j.event.Level
 import java.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 fun main() {
     val config = AppConfig.fromEnv()
@@ -41,11 +45,23 @@ fun Application.configureApp(config: AppConfig = AppConfig.fromEnv()) {
     val log = LoggerFactory.getLogger("Application")
 
     // ─── Supabase client ──────────────────────────────────────────────────────
+    // Configure Supabase with SnakeCase naming strategy so that @SerialName("snake_case")
+    // annotations on model fields map correctly to DB column names when deserializing
+    // results from Supabase (snake_case columns → camelCase Kotlin fields via @SerialName).
+    val supabaseJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+        namingStrategy = JsonNamingStrategy.SnakeCase
+    }
+
     val supabase = createSupabaseClient(
         supabaseUrl = config.supabaseUrl,
         supabaseKey = config.supabaseKey,
     ) {
-        install(Postgrest)
+        install(Postgrest) {
+            serializer = KotlinXSerializer(supabaseJson)
+        }
         install(GoTrue)
         install(Realtime)
     }
@@ -78,10 +94,21 @@ fun Application.configureApp(config: AppConfig = AppConfig.fromEnv()) {
         allowCredentials = true
     }
 
+    install(RateLimit) {
+        // Strict limit on join and guest-ticket endpoints (prevent code enumeration)
+        register(RateLimitName("join")) {
+            rateLimiter(limit = 10, refillPeriod = 1.minutes)
+        }
+        // General limit for all other API endpoints
+        register(RateLimitName("general")) {
+            rateLimiter(limit = 60, refillPeriod = 1.minutes)
+        }
+    }
+
     install(WebSockets) {
         pingPeriod = Duration.ofSeconds(30)
         timeout = Duration.ofSeconds(60)
-        maxFrameSize = Long.MAX_VALUE
+        maxFrameSize = 65536L
         masking = false
         contentConverter = KotlinxWebsocketSerializationConverter(
             Json {

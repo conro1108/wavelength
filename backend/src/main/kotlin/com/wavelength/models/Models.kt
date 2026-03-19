@@ -1,5 +1,6 @@
 package com.wavelength.models
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
@@ -8,10 +9,10 @@ import kotlinx.serialization.json.JsonElement
 @Serializable
 data class User(
     val id: String,
-    val clerk_id: String,
-    val display_name: String,
-    val avatar_url: String? = null,
-    val created_at: String? = null,
+    @SerialName("clerk_id") val clerkId: String,
+    @SerialName("display_name") val displayName: String,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
 )
 
 @Serializable
@@ -19,51 +20,52 @@ data class Session(
     val id: String,
     val code: String,
     val name: String,
-    val created_by: String,
-    val facilitator_id: String,
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("facilitator_id") val facilitatorId: String,
     val status: String,               // lobby | active | completed
     val anonymous: Boolean,
-    val current_round_id: String? = null,
-    val timer_seconds: Int? = null,
-    val created_at: String? = null,
+    @SerialName("current_round_id") val currentRoundId: String? = null,
+    @SerialName("timer_seconds") val timerSeconds: Int? = null,
+    @SerialName("created_at") val createdAt: String? = null,
 )
 
 @Serializable
 data class Prompt(
     val id: String,
-    val session_id: String,
-    val order_num: Int,
-    val left_label: String,
-    val right_label: String,
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("order_num") val orderNum: Int,
+    @SerialName("left_label") val leftLabel: String,
+    @SerialName("right_label") val rightLabel: String,
 )
 
 @Serializable
 data class Round(
     val id: String,
-    val session_id: String,
-    val prompt_id: String,
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("prompt_id") val promptId: String,
     val status: String,               // pending | active | revealed
-    val started_at: String? = null,
-    val revealed_at: String? = null,
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("revealed_at") val revealedAt: String? = null,
 )
 
 @Serializable
 data class Participant(
     val id: String,
-    val session_id: String,
-    val user_id: String? = null,
-    val display_name: String,
-    val is_guest: Boolean,
-    val joined_at: String? = null,
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("display_name") val displayName: String,
+    @SerialName("is_guest") val isGuest: Boolean,
+    @SerialName("joined_at") val joinedAt: String? = null,
+    @SerialName("participant_token") val participantToken: String? = null,
 )
 
 @Serializable
 data class Response(
     val id: String,
-    val round_id: String,
-    val participant_id: String,
+    @SerialName("round_id") val roundId: String,
+    @SerialName("participant_id") val participantId: String,
     val value: Double,
-    val submitted_at: String? = null,
+    @SerialName("submitted_at") val submittedAt: String? = null,
 )
 
 // ─── REST request/response bodies ─────────────────────────────────────────────
@@ -72,30 +74,29 @@ data class Response(
 data class CreateSessionRequest(
     val name: String,
     val anonymous: Boolean = false,
-    val timer_seconds: Int? = null,
+    val timerSeconds: Int? = null,
     val prompts: List<CreatePromptRequest> = emptyList(),
 )
 
 @Serializable
 data class CreatePromptRequest(
-    val left_label: String,
-    val right_label: String,
-    val order_num: Int,
+    val leftLabel: String,
+    val rightLabel: String,
+    val orderNum: Int,
 )
 
 @Serializable
 data class JoinSessionRequest(
     val code: String,
-    val display_name: String,
-    val user_id: String? = null,       // set by backend after auth, not client
+    val displayName: String,
+    val userId: String? = null,       // set by backend after auth, not client
 )
 
 @Serializable
 data class JoinSessionResponse(
-    val participant_id: String,
-    val session_id: String,
-    val session_name: String,
-    val session_status: String,
+    val participantId: String,
+    val participantToken: String,
+    val session: Session,
 )
 
 @Serializable
@@ -105,18 +106,18 @@ data class AddPromptsRequest(
 
 @Serializable
 data class TransferFacilitatorRequest(
-    val new_facilitator_participant_id: String,
+    val newFacilitatorParticipantId: String,
 )
 
 @Serializable
 data class WsTicketRequest(
-    val participant_id: String? = null,  // for guest ticket endpoint
+    val participantId: String? = null,  // for guest ticket endpoint
 )
 
 @Serializable
 data class WsTicketResponse(
     val ticket: String,
-    val expires_in_seconds: Int,
+    val expiresInSeconds: Int,
 )
 
 @Serializable
@@ -130,8 +131,8 @@ data class SessionDetailResponse(
     val session: Session,
     val prompts: List<Prompt>,
     val participants: List<Participant>,
-    val current_round: Round? = null,
-    val response_count: Int = 0,
+    val currentRound: Round? = null,
+    val responseCount: Int = 0,
 )
 
 @Serializable
@@ -140,14 +141,14 @@ data class RoundStats(
     val spread: Double,
     val min: Double,
     val max: Double,
-    val total_responses: Int,
-    val abstained_count: Int,
+    val totalResponses: Int,
+    val abstainedCount: Int,
 )
 
 @Serializable
 data class RevealedResponse(
-    val participant_id: String,
-    val display_name: String?,        // null in anonymous mode
+    val participantId: String,
+    val displayName: String?,        // null in anonymous mode
     val value: Double,
 )
 
@@ -155,8 +156,8 @@ data class RevealedResponse(
 data class SessionSummaryResponse(
     val session: Session,
     val rounds: List<RoundSummary>,
-    val most_aligned_prompt: Prompt? = null,
-    val most_divisive_prompt: Prompt? = null,
+    val mostAlignedPrompt: Prompt? = null,
+    val mostDivisivePrompt: Prompt? = null,
 )
 
 @Serializable
@@ -183,8 +184,8 @@ data class StateSnapshotPayload(
     val round: Round? = null,
     val prompt: Prompt? = null,
     val participants: List<Participant>,
-    val response_count: Int,
-    val total_participants: Int,
+    val responseCount: Int,
+    val totalParticipants: Int,
 )
 
 @Serializable
@@ -194,9 +195,9 @@ data class ParticipantJoinedPayload(
 
 @Serializable
 data class RoundStartedPayload(
-    val round_id: String,
+    val roundId: String,
     val prompt: Prompt,
-    val timer_seconds: Int? = null,
+    val timerSeconds: Int? = null,
 )
 
 @Serializable
@@ -207,20 +208,20 @@ data class ResponseCountPayload(
 
 @Serializable
 data class RoundRevealedPayload(
-    val round_id: String,
+    val roundId: String,
     val responses: List<RevealedResponse>,
     val stats: RoundStats,
 )
 
 @Serializable
 data class FacilitatorChangedPayload(
-    val participant_id: String,
-    val display_name: String,
+    val userId: String,
+    val displayName: String,
 )
 
 @Serializable
 data class SessionEndedPayload(
-    val session_id: String,
+    val sessionId: String,
 )
 
 @Serializable
@@ -233,13 +234,13 @@ data class ErrorPayload(
 
 @Serializable
 data class SubmitResponsePayload(
-    val round_id: String,
+    val roundId: String,
     val value: Double,
 )
 
 @Serializable
 data class AdvanceRoundPayload(
-    val prompt_id: String? = null,    // optional: specify which prompt; if null, takes next by order_num
+    val promptId: String? = null,    // optional: specify which prompt; if null, takes next by orderNum
 )
 
 // ─── Internal WS ticket ───────────────────────────────────────────────────────

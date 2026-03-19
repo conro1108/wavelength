@@ -151,7 +151,7 @@
 
     <div class="mt-6 text-center">
       <p class="text-sm text-slate-500">
-        Want to run a session?{' '}
+        Want to run a session?
         {#if authStore.isSignedIn}
           <a href="/session/new" class="text-indigo-400 hover:text-indigo-300 transition-colors">
             Create one →

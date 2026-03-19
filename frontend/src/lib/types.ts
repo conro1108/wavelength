@@ -66,17 +66,24 @@ export interface Response {
 export interface RoundStats {
   average: number;
   spread: number;
-  spreadLabel: string; // human-readable e.g. "tight", "moderate", "wide"
-  min: number;
-  max: number;
-  count: number;
+  spreadLabel: string;
+  totalResponses: number;
+  abstainedCount: number;
+}
+
+export function getSpreadLabel(spread: number): string {
+  if (spread < 0.1) return 'Tight consensus!';
+  if (spread < 0.2) return 'Mostly aligned';
+  if (spread < 0.35) return 'Some disagreement';
+  return 'All over the place!';
 }
 
 export interface SessionSummary {
   session: Session;
   rounds: RoundSummary[];
-  mostAlignedRound?: RoundSummary;
-  mostDivisiveRound?: RoundSummary;
+  mostAlignedPrompt?: Prompt;
+  mostDivisivePrompt?: Prompt;
+  participantCount: number;
 }
 
 export interface RoundSummary {
@@ -101,6 +108,7 @@ export type ServerEvent =
 
 export interface StateSnapshotEvent {
   type: 'state_snapshot';
+  session?: Session;
   round?: Round;
   participants: Participant[];
   responseCount: number;
@@ -173,7 +181,7 @@ export interface EndSessionMessage {
 // API request/response types
 export interface CreateSessionRequest {
   name: string;
-  prompts: { leftLabel: string; rightLabel: string }[];
+  prompts: { leftLabel: string; rightLabel: string; orderNum: number }[];
   anonymous?: boolean;
   timerSeconds?: number;
 }

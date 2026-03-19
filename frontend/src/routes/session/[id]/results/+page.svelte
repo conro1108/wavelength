@@ -116,27 +116,21 @@
     </div>
 
     <!-- Highlights -->
-    {#if summary.mostAlignedRound || summary.mostDivisiveRound}
+    {#if summary.mostAlignedPrompt || summary.mostDivisivePrompt}
       <div class="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {#if summary.mostAlignedRound}
+        {#if summary.mostAlignedPrompt}
           <div class="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
             <p class="mb-1 text-xs font-medium text-emerald-400">Most aligned</p>
             <p class="font-medium text-white">
-              {summary.mostAlignedRound.prompt.leftLabel} ↔ {summary.mostAlignedRound.prompt.rightLabel}
-            </p>
-            <p class="mt-1 text-sm text-emerald-300/70">
-              {spreadLabel(summary.mostAlignedRound.stats.spread)}
+              {summary.mostAlignedPrompt.leftLabel} ↔ {summary.mostAlignedPrompt.rightLabel}
             </p>
           </div>
         {/if}
-        {#if summary.mostDivisiveRound}
+        {#if summary.mostDivisivePrompt}
           <div class="rounded-xl border border-pink-500/20 bg-pink-500/5 p-4">
             <p class="mb-1 text-xs font-medium text-pink-400">Most divisive</p>
             <p class="font-medium text-white">
-              {summary.mostDivisiveRound.prompt.leftLabel} ↔ {summary.mostDivisiveRound.prompt.rightLabel}
-            </p>
-            <p class="mt-1 text-sm text-pink-300/70">
-              {spreadLabel(summary.mostDivisiveRound.stats.spread)}
+              {summary.mostDivisivePrompt.leftLabel} ↔ {summary.mostDivisivePrompt.rightLabel}
             </p>
           </div>
         {/if}
@@ -193,7 +187,7 @@
                 {spreadLabel(round.stats.spread)}
               </span>
               <span class="text-slate-400">
-                {round.stats.count} response{round.stats.count !== 1 ? 's' : ''}
+                {round.stats.totalResponses} response{round.stats.totalResponses !== 1 ? 's' : ''}
               </span>
             </div>
           {:else if round.userAbsent}

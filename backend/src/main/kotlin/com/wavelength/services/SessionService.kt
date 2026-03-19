@@ -4,9 +4,11 @@ import com.wavelength.models.*
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Count
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonNull
 import org.slf4j.LoggerFactory
 import java.util.UUID
 
@@ -22,6 +24,7 @@ class SessionService(private val supabase: SupabaseClient) {
         anonymous: Boolean,
         timerSeconds: Int?,
         promptRequests: List<CreatePromptRequest>,
+        creatorDisplayName: String,
     ): Session {
         val code = generateUniqueCode()
 
@@ -43,6 +46,14 @@ class SessionService(private val supabase: SupabaseClient) {
         if (promptRequests.isNotEmpty()) {
             addPrompts(session.id, promptRequests)
         }
+
+        // Auto-join facilitator as participant (M6)
+        createParticipant(
+            sessionId = session.id,
+            userId = createdByUserId,
+            displayName = creatorDisplayName,
+            isGuest = false,
+        )
 
         return session
     }
@@ -73,7 +84,7 @@ class SessionService(private val supabase: SupabaseClient) {
         val session = getSession(sessionId) ?: return null
         val prompts = getPrompts(sessionId)
         val participants = getParticipants(sessionId)
-        val currentRound = session.current_round_id?.let { getRound(it) }
+        val currentRound = session.currentRoundId?.let { getRound(it) }
         val responseCount = if (currentRound != null && currentRound.status == "active") {
             getResponseCount(currentRound.id)
         } else 0
@@ -82,9 +93,39 @@ class SessionService(private val supabase: SupabaseClient) {
             session = session,
             prompts = prompts,
             participants = participants,
-            current_round = currentRound,
-            response_count = responseCount,
+            currentRound = currentRound,
+            responseCount = responseCount,
         )
+    }
+
+    /** Returns sessions where the user is a participant or the creator. */
+    suspend fun getUserSessions(userId: String): List<Session> {
+        return try {
+            // Sessions the user created/facilitates
+            val createdSessions = supabase.from("sessions").select {
+                filter { eq("created_by", userId) }
+                order("created_at", Order.DESCENDING)
+            }.decodeList<Session>()
+
+            // Sessions the user joined as a participant (but didn't create)
+            val participantSessionIds = supabase.from("participants").select(Columns.list("session_id")) {
+                filter { eq("user_id", userId) }
+            }.decodeList<Map<String, String>>()
+                .mapNotNull { it["session_id"] }
+                .filter { sid -> createdSessions.none { it.id == sid } }
+
+            val joinedSessions = if (participantSessionIds.isNotEmpty()) {
+                supabase.from("sessions").select {
+                    filter { isIn("id", participantSessionIds) }
+                    order("created_at", Order.DESCENDING)
+                }.decodeList<Session>()
+            } else emptyList()
+
+            (createdSessions + joinedSessions).distinctBy { it.id }
+        } catch (e: Exception) {
+            log.error("Error fetching sessions for user $userId: ${e.message}")
+            emptyList()
+        }
     }
 
     suspend fun updateSessionStatus(sessionId: String, status: String) {
@@ -99,7 +140,7 @@ class SessionService(private val supabase: SupabaseClient) {
         supabase.from("sessions").update(
             buildJsonObject {
                 if (roundId != null) put("current_round_id", roundId)
-                else put("current_round_id", null as String?)
+                else putJsonNull("current_round_id")
             }
         ) {
             filter { eq("id", sessionId) }
@@ -120,9 +161,9 @@ class SessionService(private val supabase: SupabaseClient) {
         val promptData = promptRequests.map { req ->
             buildJsonObject {
                 put("session_id", sessionId)
-                put("order_num", req.order_num)
-                put("left_label", req.left_label)
-                put("right_label", req.right_label)
+                put("order_num", req.orderNum)
+                put("left_label", req.leftLabel)
+                put("right_label", req.rightLabel)
             }
         }
         return supabase.from("prompts").insert(promptData) {
@@ -162,12 +203,14 @@ class SessionService(private val supabase: SupabaseClient) {
         displayName: String,
         isGuest: Boolean,
     ): Participant {
+        val token = UUID.randomUUID().toString()
         return supabase.from("participants").insert(
             buildJsonObject {
                 put("session_id", sessionId)
                 if (userId != null) put("user_id", userId)
                 put("display_name", displayName)
                 put("is_guest", isGuest)
+                put("participant_token", token)
             }
         ) {
             select()
@@ -248,10 +291,11 @@ class SessionService(private val supabase: SupabaseClient) {
     }
 
     suspend fun getResponseCount(roundId: String): Int {
-        val responses = supabase.from("responses").select(Columns.list("id")) {
+        return supabase.from("responses").select(Columns.list("id")) {
             filter { eq("round_id", roundId) }
-        }.decodeList<Map<String, String>>()
-        return responses.size
+            count(Count.EXACT)
+            head()
+        }.countOrNull()?.toInt() ?: 0
     }
 
     suspend fun getResponses(roundId: String): List<Response> {
@@ -296,26 +340,28 @@ class SessionService(private val supabase: SupabaseClient) {
             order("started_at", Order.ASCENDING)
         }.decodeList<Round>()
 
+        // Fetch participants once outside the loop (m2: fix N+1)
+        val participants = getParticipants(sessionId)
+        val participantMap = participants.associateBy { it.id }
+
         val roundSummaries = rounds.map { round ->
-            val prompt = promptMap[round.prompt_id]
+            val prompt = promptMap[round.promptId]
             val responses = getResponses(round.id)
-            val participants = getParticipants(sessionId)
-            val participantMap = participants.associateBy { it.id }
 
             val stats = if (responses.isNotEmpty()) computeStats(responses, participants.size) else null
             val revealedResponses = if (session.anonymous) {
                 responses.map { r ->
                     RevealedResponse(
-                        participant_id = r.participant_id,
-                        display_name = null,
+                        participantId = r.participantId,
+                        displayName = null,
                         value = r.value,
                     )
                 }.shuffled()
             } else {
                 responses.map { r ->
                     RevealedResponse(
-                        participant_id = r.participant_id,
-                        display_name = participantMap[r.participant_id]?.display_name,
+                        participantId = r.participantId,
+                        displayName = participantMap[r.participantId]?.displayName,
                         value = r.value,
                     )
                 }
@@ -337,8 +383,8 @@ class SessionService(private val supabase: SupabaseClient) {
         return SessionSummaryResponse(
             session = session,
             rounds = roundSummaries,
-            most_aligned_prompt = mostAligned,
-            most_divisive_prompt = mostDivisive,
+            mostAlignedPrompt = mostAligned,
+            mostDivisivePrompt = mostDivisive,
         )
     }
 
@@ -371,8 +417,8 @@ class SessionService(private val supabase: SupabaseClient) {
             spread = spread,
             min = min,
             max = max,
-            total_responses = values.size,
-            abstained_count = abstainedCount,
+            totalResponses = values.size,
+            abstainedCount = abstainedCount,
         )
     }
 

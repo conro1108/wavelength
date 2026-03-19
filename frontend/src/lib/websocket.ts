@@ -64,7 +64,8 @@ export class WavelengthWebSocket {
     this.ws.onmessage = (event: MessageEvent) => {
       let parsed: ServerEvent;
       try {
-        parsed = JSON.parse(event.data as string) as ServerEvent;
+        const raw = JSON.parse(event.data as string);
+        parsed = { type: raw.type, ...raw.payload } as ServerEvent;
       } catch {
         console.warn('[WS] Received non-JSON message:', event.data);
         return;
@@ -117,7 +118,8 @@ export class WavelengthWebSocket {
 
   send(message: ClientMessage): void {
     if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(message));
+      const { type, ...payload } = message;
+      this.ws.send(JSON.stringify({ type, payload }));
     } else {
       console.warn('[WS] Cannot send — not connected');
     }

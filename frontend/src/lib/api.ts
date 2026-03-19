@@ -94,7 +94,7 @@ export const api = {
 
   addPrompts(
     sessionId: string,
-    prompts: { leftLabel: string; rightLabel: string }[],
+    prompts: { leftLabel: string; rightLabel: string; orderNum: number }[],
     token: string
   ): Promise<Prompt[]> {
     return request(`/api/sessions/${sessionId}/prompts`, {
@@ -111,15 +111,16 @@ export const api = {
   ): Promise<void> {
     return request(`/api/sessions/${sessionId}/transfer`, {
       method: 'POST',
-      body: JSON.stringify({ participantId }),
+      body: JSON.stringify({ newFacilitatorParticipantId: participantId }),
       token
     });
   },
 
   // WS Tickets
-  getWsTicket(token: string): Promise<WsTicketResponse> {
+  getWsTicket(sessionId: string, token: string): Promise<WsTicketResponse> {
     return request('/api/ws-ticket', {
       method: 'POST',
+      body: JSON.stringify({ sessionId }),
       token
     });
   },

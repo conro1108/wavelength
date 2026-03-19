@@ -33,7 +33,7 @@
 
   const isTight = $derived(stats ? stats.spread < 0.15 : false);
 
-  const narrativeText = $derived(() => {
+  const narrativeText = $derived.by(() => {
     if (!stats) return '';
     if (stats.spread < 0.1) return "You're on the same wavelength! 🎉";
     if (stats.spread < 0.2) return 'Tight consensus!';
@@ -56,7 +56,7 @@
 
   // For heatmap: bucket responses into bins
   const BINS = 20;
-  const heatmapBins = $derived(() => {
+  const heatmapBins = $derived.by(() => {
     const bins = new Array(BINS).fill(0);
     for (const r of responses) {
       const bin = Math.min(Math.floor(r.value * BINS), BINS - 1);
@@ -67,7 +67,7 @@
   });
 
   // Staggered vertical offsets for mid-size groups
-  const markerOffsets = $derived(() => {
+  const markerOffsets = $derived.by(() => {
     const sorted = [...responses].sort((a, b) => a.value - b.value);
     const offsets = new Map<string, number>();
     let col = 0;
@@ -143,7 +143,7 @@
       <!-- Narrative -->
       {#if phase === 'done'}
         <div class="mb-6 text-center" aria-live="polite">
-          <p class="text-xl font-semibold text-white">{narrativeText()}</p>
+          <p class="text-xl font-semibold text-white">{narrativeText}</p>
           {#if stats}
             <p class="mt-1 text-slate-400">
               Average: <span class="text-white">{formatValue(stats.average)}</span>
@@ -170,7 +170,7 @@
         {#if useHeatmap}
           <!-- Heatmap visualization -->
           <div class="mt-1 flex h-16 items-end gap-px" aria-label="Response distribution histogram">
-            {#each heatmapBins() as bin, i}
+            {#each heatmapBins as bin, i}
               <div
                 class="flex-1 rounded-t bg-white/40 transition-all"
                 style="height: {bin.height * 100}%; min-height: {bin.count > 0 ? '4px' : '0'};"
@@ -185,7 +185,7 @@
               {#if visibleMarkers.has(resp.id)}
                 {@const isMe = resp.participantId === myParticipantId}
                 {@const participant = getParticipant(resp.participantId)}
-                {@const offset = useStaggered ? (markerOffsets().get(resp.id) ?? 0) : 0}
+                {@const offset = useStaggered ? (markerOffsets.get(resp.id) ?? 0) : 0}
                 <div
                   class="marker-drop absolute"
                   style="left: {resp.value * 100}%; top: {offset * 20}px;"
@@ -220,9 +220,9 @@
       <!-- Stats (done phase) -->
       {#if phase === 'done' && stats && groupSize <= 15}
         <div class="mt-4 flex justify-center gap-6 text-sm text-slate-500">
-          <span>Min: <span class="text-white">{formatValue(stats.min)}</span></span>
+          <span>Responses: <span class="text-white">{stats.totalResponses}</span></span>
           <span>Avg: <span class="text-white">{formatValue(stats.average)}</span></span>
-          <span>Max: <span class="text-white">{formatValue(stats.max)}</span></span>
+          <span>Spread: <span class="text-white">{stats.spreadLabel}</span></span>
         </div>
       {/if}
 

@@ -17,7 +17,6 @@ fun Application.configureRouting(
     routing {
         healthRoutes(sessionService)
         sessionRoutes(sessionService, authService, realtimeService)
-        promptRoutes(sessionService)
         wsTicketRoutes(authService, sessionService)
         webSocketRoutes(authService, sessionService, roundService, realtimeService)
     }
