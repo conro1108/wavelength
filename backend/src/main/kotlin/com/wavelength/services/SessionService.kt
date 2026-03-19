@@ -232,11 +232,11 @@ class SessionService(private val supabase: SupabaseClient) {
         }.decodeSingleOrNull<Participant>()
     }
 
-    suspend fun getParticipants(sessionId: String): List<Participant> {
+    suspend fun getParticipants(sessionId: String): List<ParticipantPublic> {
         return supabase.from("participants").select {
             filter { eq("session_id", sessionId) }
             order("joined_at", Order.ASCENDING)
-        }.decodeList<Participant>()
+        }.decodeList<Participant>().map { it.toPublic() }
     }
 
     // ─── Rounds ───────────────────────────────────────────────────────────────
@@ -352,6 +352,7 @@ class SessionService(private val supabase: SupabaseClient) {
             val revealedResponses = if (session.anonymous) {
                 responses.map { r ->
                     RevealedResponse(
+                        id = r.id,
                         participantId = r.participantId,
                         displayName = null,
                         value = r.value,
@@ -360,6 +361,7 @@ class SessionService(private val supabase: SupabaseClient) {
             } else {
                 responses.map { r ->
                     RevealedResponse(
+                        id = r.id,
                         participantId = r.participantId,
                         displayName = participantMap[r.participantId]?.displayName,
                         value = r.value,
@@ -412,9 +414,16 @@ class SessionService(private val supabase: SupabaseClient) {
         val max = values.max()
         val spread = max - min
         val abstainedCount = totalParticipants - values.size
+        val spreadLabel = when {
+            spread < 0.1 -> "Tight consensus!"
+            spread < 0.2 -> "Mostly aligned"
+            spread < 0.35 -> "Some disagreement"
+            else -> "All over the place!"
+        }
         return RoundStats(
             average = average,
             spread = spread,
+            spreadLabel = spreadLabel,
             min = min,
             max = max,
             totalResponses = values.size,

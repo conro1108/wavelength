@@ -125,10 +125,22 @@ export const api = {
     });
   },
 
-  getGuestWsTicket(participantId: string): Promise<WsTicketResponse> {
+  getGuestWsTicket(participantId: string, participantToken: string): Promise<WsTicketResponse> {
     return request('/api/ws-ticket/guest', {
       method: 'POST',
-      body: JSON.stringify({ participantId })
+      body: JSON.stringify({ participantId, participantToken })
+    });
+  },
+
+  getUserSessions(token: string): Promise<Session[]> {
+    return request('/api/sessions', { token });
+  },
+
+  upsertUser(displayName: string, token: string, avatarUrl?: string): Promise<any> {
+    return request('/api/users/me', {
+      method: 'POST',
+      body: JSON.stringify({ displayName, avatarUrl }),
+      token
     });
   },
 

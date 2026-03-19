@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Response, RoundStats, Participant, Prompt } from '$lib/types';
+  import type { RevealedResponse, RoundStats, Participant, Prompt } from '$lib/types';
 
   interface Props {
-    responses: Response[];
+    responses: RevealedResponse[];
     stats: RoundStats | null;
     prompt: Prompt;
     participants: Participant[];
@@ -184,12 +184,11 @@
             {#each responses as resp (resp.id)}
               {#if visibleMarkers.has(resp.id)}
                 {@const isMe = resp.participantId === myParticipantId}
-                {@const participant = getParticipant(resp.participantId)}
                 {@const offset = useStaggered ? (markerOffsets.get(resp.id) ?? 0) : 0}
                 <div
                   class="marker-drop absolute"
                   style="left: {resp.value * 100}%; top: {offset * 20}px;"
-                  title={anonymous ? undefined : (participant?.displayName ?? 'Unknown')}
+                  title={anonymous ? undefined : resp.displayName}
                 >
                   <div
                     class="flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full text-xs font-bold ring-2
@@ -197,17 +196,17 @@
                       ? 'bg-indigo-500 text-white ring-indigo-300'
                       : 'bg-white/20 text-white ring-white/40 backdrop-blur-sm'}"
                   >
-                    {#if !anonymous && groupSize <= 5 && participant}
-                      {participant.displayName.charAt(0).toUpperCase()}
+                    {#if !anonymous && groupSize <= 5}
+                      {resp.displayName.charAt(0).toUpperCase()}
                     {:else}
                       ·
                     {/if}
                   </div>
-                  {#if !anonymous && groupSize <= 5 && participant}
+                  {#if !anonymous && groupSize <= 5}
                     <div
                       class="absolute left-1/2 mt-1 -translate-x-1/2 whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-xs text-slate-300"
                     >
-                      {participant.displayName}
+                      {resp.displayName}
                     </div>
                   {/if}
                 </div>

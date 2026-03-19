@@ -59,6 +59,26 @@ data class Participant(
     @SerialName("participant_token") val participantToken: String? = null,
 )
 
+/** Public-safe view of a participant — omits participantToken. Used in API responses and WS broadcasts. */
+@Serializable
+data class ParticipantPublic(
+    val id: String,
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("display_name") val displayName: String,
+    @SerialName("is_guest") val isGuest: Boolean,
+    @SerialName("joined_at") val joinedAt: String? = null,
+)
+
+fun Participant.toPublic() = ParticipantPublic(
+    id = id,
+    sessionId = sessionId,
+    userId = userId,
+    displayName = displayName,
+    isGuest = isGuest,
+    joinedAt = joinedAt,
+)
+
 @Serializable
 data class Response(
     val id: String,
@@ -110,6 +130,12 @@ data class TransferFacilitatorRequest(
 )
 
 @Serializable
+data class UpsertUserRequest(
+    val displayName: String,
+    val avatarUrl: String? = null,
+)
+
+@Serializable
 data class WsTicketRequest(
     val participantId: String? = null,  // for guest ticket endpoint
 )
@@ -130,7 +156,7 @@ data class HealthResponse(
 data class SessionDetailResponse(
     val session: Session,
     val prompts: List<Prompt>,
-    val participants: List<Participant>,
+    val participants: List<ParticipantPublic>,
     val currentRound: Round? = null,
     val responseCount: Int = 0,
 )
@@ -139,6 +165,7 @@ data class SessionDetailResponse(
 data class RoundStats(
     val average: Double,
     val spread: Double,
+    val spreadLabel: String,
     val min: Double,
     val max: Double,
     val totalResponses: Int,
@@ -147,6 +174,7 @@ data class RoundStats(
 
 @Serializable
 data class RevealedResponse(
+    val id: String,
     val participantId: String,
     val displayName: String?,        // null in anonymous mode
     val value: Double,
@@ -183,14 +211,14 @@ data class StateSnapshotPayload(
     val session: Session,
     val round: Round? = null,
     val prompt: Prompt? = null,
-    val participants: List<Participant>,
+    val participants: List<ParticipantPublic>,
     val responseCount: Int,
     val totalParticipants: Int,
 )
 
 @Serializable
 data class ParticipantJoinedPayload(
-    val participant: Participant,
+    val participant: ParticipantPublic,
 )
 
 @Serializable
@@ -216,6 +244,7 @@ data class RoundRevealedPayload(
 @Serializable
 data class FacilitatorChangedPayload(
     val userId: String,
+    val participantId: String,
     val displayName: String,
 )
 

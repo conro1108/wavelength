@@ -125,7 +125,7 @@
         token
       );
 
-      sessionStorage.setItem(`participant_${session.id}`, session.facilitatorId ?? '');
+      // Session creator is authenticated — WS ticket uses JWT flow, no guest participant storage needed
       await goto(`/session/${session.id}/lobby`);
     } catch (err) {
       error = err instanceof Error ? err.message : 'Failed to create session';

@@ -2,7 +2,7 @@ import type {
   Session,
   Round,
   Participant,
-  Response,
+  RevealedResponse,
   RoundStats,
   Prompt,
   ServerEvent,
@@ -19,7 +19,7 @@ interface SessionState {
   currentPrompt: Prompt | null;
   responseCount: number;
   totalParticipants: number;
-  revealedResponses: Response[] | null;
+  revealedResponses: RevealedResponse[] | null;
   revealedStats: RoundStats | null;
   myParticipantId: string | null;
   myResponse: number | null; // 0.0-1.0
@@ -63,8 +63,10 @@ function createSessionStore() {
         state.currentRound = event.round ?? null;
         state.responseCount = event.responseCount;
         state.totalParticipants = event.totalParticipants;
-        // Update prompt from round if available
-        if (event.round?.prompt) {
+        // Update prompt from event.prompt or round if available
+        if (event.prompt) {
+          state.currentPrompt = event.prompt;
+        } else if (event.round?.prompt) {
           state.currentPrompt = event.round.prompt;
         }
         // Reset response state on reconnect if round changed
@@ -117,10 +119,10 @@ function createSessionStore() {
 
       case 'facilitator_changed': {
         if (state.session) {
-          state.session = { ...state.session, facilitatorId: event.participantId };
+          state.session = { ...state.session, facilitatorId: event.userId };
         }
         const myParticipant = state.participants.find((p) => p.id === state.myParticipantId);
-        state.isFacilitator = myParticipant?.userId === event.participantId;
+        state.isFacilitator = myParticipant?.userId === event.userId;
         break;
       }
 
@@ -176,7 +178,8 @@ function createSessionStore() {
           return resp.ticket;
         }
       }
-      const resp = await api.getGuestWsTicket(participantId);
+      const participantToken = sessionStorage.getItem(`participant_token_${sessionId}`);
+      const resp = await api.getGuestWsTicket(participantId, participantToken!);
       return resp.ticket;
     };
 

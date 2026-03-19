@@ -138,18 +138,33 @@ fun Route.sessionRoutes(
                     )
                 }
 
-                val participant = sessionService.createParticipant(
-                    sessionId = session.id,
-                    userId = null,
-                    displayName = body.displayName.trim(),
-                    isGuest = true,
-                )
+                // Check if the request carries a valid Clerk JWT — if so, join as authenticated user
+                val authHeader = call.request.headers["Authorization"]
+                val bearerToken = authHeader?.removePrefix("Bearer ")?.takeIf { authHeader.startsWith("Bearer ") }
+                val clerkClaims = bearerToken?.let { authService.verifyClerkJwt(it) }
+                val authenticatedUser = clerkClaims?.let { sessionService.getUserByClerkId(it.clerkUserId) }
+
+                val participant = if (authenticatedUser != null) {
+                    sessionService.createParticipant(
+                        sessionId = session.id,
+                        userId = authenticatedUser.id,
+                        displayName = body.displayName.trim(),
+                        isGuest = false,
+                    )
+                } else {
+                    sessionService.createParticipant(
+                        sessionId = session.id,
+                        userId = null,
+                        displayName = body.displayName.trim(),
+                        isGuest = true,
+                    )
+                }
 
                 // Broadcast participant joined to other members
                 realtimeService.broadcast(
                     sessionId = session.id,
                     type = "participant_joined",
-                    payload = ParticipantJoinedPayload(participant = participant),
+                    payload = ParticipantJoinedPayload(participant = participant.toPublic()),
                     excludeParticipantId = participant.id,
                 )
 
@@ -227,12 +242,13 @@ fun Route.sessionRoutes(
                     // Fetch the updated user record for display name (M7: broadcast userId not participantId)
                     val newFacilitatorUser = sessionService.getUserByClerkId(newFacilitatorUserId)
 
-                    // Broadcast facilitator changed — send userId to match session.facilitatorId (M7)
+                    // Broadcast facilitator changed — send userId (for session.facilitatorId) and participantId (for UI)
                     realtimeService.broadcast(
                         sessionId = sessionId,
                         type = "facilitator_changed",
                         payload = FacilitatorChangedPayload(
                             userId = newFacilitatorUserId,
+                            participantId = newParticipant.id,
                             displayName = newFacilitatorUser?.displayName ?: newParticipant.displayName,
                         ),
                     )

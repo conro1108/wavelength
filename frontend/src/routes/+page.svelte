@@ -31,10 +31,11 @@
       const effectiveName = name || authStore.displayName || 'Anonymous';
       const result = await api.joinSession({ code, displayName: effectiveName });
 
-      // Store participantId for WS auth
-      sessionStorage.setItem(`participant_${result.sessionId}`, result.participantId);
+      // Store participantId and participantToken for WS auth
+      sessionStorage.setItem(`participant_${result.session.id}`, result.participantId);
+      sessionStorage.setItem(`participant_token_${result.session.id}`, result.participantToken);
 
-      await goto(`/session/${result.sessionId}/lobby`);
+      await goto(`/session/${result.session.id}/lobby`);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 404) {

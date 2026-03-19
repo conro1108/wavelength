@@ -117,6 +117,7 @@ class RoundService(
         val revealedResponses = if (session.anonymous) {
             responses.map { r ->
                 RevealedResponse(
+                    id = r.id,
                     participantId = r.participantId,
                     displayName = null,
                     value = r.value,
@@ -125,6 +126,7 @@ class RoundService(
         } else {
             responses.map { r ->
                 RevealedResponse(
+                    id = r.id,
                     participantId = r.participantId,
                     displayName = participantMap[r.participantId]?.displayName,
                     value = r.value,

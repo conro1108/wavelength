@@ -1,5 +1,6 @@
 import { browser } from '$app/environment';
 import type Clerk from '@clerk/clerk-js';
+import { api } from '../api';
 
 type ClerkInstance = InstanceType<typeof Clerk>;
 
@@ -77,6 +78,7 @@ function createAuthStore() {
       }
     }
 
+    const wasSignedIn = state.isSignedIn;
     state.isLoaded = true;
     state.isSignedIn = isSignedIn;
     state.userId = user?.id ?? null;
@@ -84,6 +86,15 @@ function createAuthStore() {
       user?.fullName ?? user?.username ?? user?.primaryEmailAddress?.emailAddress ?? null;
     state.avatarUrl = user?.imageUrl ?? null;
     state.token = token;
+
+    // Upsert user in backend on sign-in
+    if (isSignedIn && !wasSignedIn && token && state.displayName) {
+      try {
+        await api.upsertUser(state.displayName, token, state.avatarUrl ?? undefined);
+      } catch (err) {
+        console.warn('[Auth] upsertUser failed:', err);
+      }
+    }
   }
 
   async function getToken(): Promise<string | null> {

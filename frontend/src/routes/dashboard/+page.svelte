@@ -5,9 +5,7 @@
   import { api, ApiError } from '$lib/api';
   import type { Session } from '$lib/types';
 
-  type SessionWithRole = Session & { role: 'facilitator' | 'participant' };
-
-  let sessions = $state<SessionWithRole[]>([]);
+  let sessions = $state<Session[]>([]);
   let loading = $state(true);
   let error = $state<string | null>(null);
 
@@ -29,7 +27,7 @@
       const token = await authStore.getToken();
       if (!token) throw new Error('Not authenticated');
       // Backend returns sessions for current user
-      const data = (await api.getSession('me', token)) as unknown as SessionWithRole[];
+      const data = await api.getUserSessions(token);
       sessions = Array.isArray(data) ? data : [];
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {

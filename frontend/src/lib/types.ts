@@ -110,6 +110,7 @@ export interface StateSnapshotEvent {
   type: 'state_snapshot';
   session?: Session;
   round?: Round;
+  prompt?: Prompt;
   participants: Participant[];
   responseCount: number;
   totalParticipants: number;
@@ -132,15 +133,24 @@ export interface ResponseCountEvent {
   total: number;
 }
 
+export interface RevealedResponse {
+  id: string;
+  participantId: string;
+  displayName: string;
+  value: number;
+}
+
 export interface RoundRevealedEvent {
   type: 'round_revealed';
-  responses: Response[];
+  responses: RevealedResponse[];
   stats: RoundStats;
 }
 
 export interface FacilitatorChangedEvent {
   type: 'facilitator_changed';
+  userId: string;
   participantId: string;
+  displayName: string;
 }
 
 export interface SessionEndedEvent {
@@ -193,6 +203,7 @@ export interface JoinSessionRequest {
 
 export interface JoinSessionResponse {
   participantId: string;
+  participantToken: string;
   sessionId: string;
   session: Session;
 }
