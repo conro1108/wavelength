@@ -54,6 +54,14 @@ export interface Participant {
   isOnline?: boolean;
 }
 
+export interface SessionDetailResponse {
+  session: Session;
+  prompts: Prompt[];
+  participants: Participant[];
+  currentRound?: Round;
+  responseCount: number;
+}
+
 export interface Response {
   id: string;
   roundId: string;

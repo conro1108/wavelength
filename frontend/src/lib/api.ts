@@ -1,5 +1,6 @@
 import type {
   Session,
+  SessionDetailResponse,
   SessionSummary,
   JoinSessionRequest,
   JoinSessionResponse,
@@ -77,7 +78,7 @@ export const api = {
     });
   },
 
-  getSession(id: string, token?: string): Promise<Session> {
+  getSession(id: string, token?: string): Promise<SessionDetailResponse> {
     return request(`/api/sessions/${id}`, { token });
   },
 

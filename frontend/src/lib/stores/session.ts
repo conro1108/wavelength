@@ -146,14 +146,17 @@ function createSessionStore() {
     state.error = null;
 
     try {
-      const session = await api.getSession(sessionId);
-      state.session = session;
+      const detail = await api.getSession(sessionId);
+      state.session = detail.session;
 
       // Determine if facilitator
-      const myParticipant = (await api.getParticipants(sessionId)).find(
+      const myParticipant = detail.participants.find(
+        (p) => p.id === participantId
+      ) ?? (await api.getParticipants(sessionId)).find(
         (p) => p.id === participantId
       );
-      state.isFacilitator = session.facilitatorId === myParticipant?.userId;
+      state.myParticipant = myParticipant ?? null;
+      state.isFacilitator = detail.session.facilitatorId === myParticipant?.userId;
 
       await connectWebSocket(sessionId, participantId);
     } catch (err) {
