@@ -57,7 +57,7 @@ fun Route.sessionRoutes(
                             mapOf("error" to "User not found — call upsert endpoint first")
                         )
 
-                    val session = sessionService.createSession(
+                    val (session, facilitatorParticipant) = sessionService.createSession(
                         name = body.name.trim(),
                         createdByUserId = user.id,
                         anonymous = body.anonymous,
@@ -66,7 +66,10 @@ fun Route.sessionRoutes(
                         creatorDisplayName = user.displayName,
                     )
 
-                    call.respond(HttpStatusCode.Created, session)
+                    call.respond(HttpStatusCode.Created, CreateSessionResponse(
+                        session = session,
+                        participantId = facilitatorParticipant.id,
+                    ))
                 }
             }
         }
@@ -239,8 +242,8 @@ fun Route.sessionRoutes(
 
                     sessionService.transferFacilitator(sessionId, newFacilitatorUserId)
 
-                    // Fetch the updated user record for display name (M7: broadcast userId not participantId)
-                    val newFacilitatorUser = sessionService.getUserByClerkId(newFacilitatorUserId)
+                    // Fetch the updated user record for display name
+                    val newFacilitatorUser = sessionService.getUserById(newFacilitatorUserId)
 
                     // Broadcast facilitator changed — send userId (for session.facilitatorId) and participantId (for UI)
                     realtimeService.broadcast(

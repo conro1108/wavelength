@@ -69,7 +69,7 @@ export const api = {
   },
 
   // Sessions
-  createSession(data: CreateSessionRequest, token: string): Promise<Session> {
+  createSession(data: CreateSessionRequest, token: string): Promise<{ session: Session; participantId: string }> {
     return request('/api/sessions', {
       method: 'POST',
       body: JSON.stringify(data),

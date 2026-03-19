@@ -111,7 +111,7 @@
       const token = await authStore.getToken();
       if (!token) throw new Error('Not authenticated');
 
-      const session = await api.createSession(
+      const result = await api.createSession(
         {
           name: sessionName.trim(),
           prompts: validPrompts.map((p, i) => ({
@@ -125,8 +125,9 @@
         token
       );
 
-      // Session creator is authenticated — WS ticket uses JWT flow, no guest participant storage needed
-      await goto(`/session/${session.id}/lobby`);
+      // Store facilitator's participant ID so lobby page can connect
+      sessionStorage.setItem(`participant_${result.session.id}`, result.participantId);
+      await goto(`/session/${result.session.id}/lobby`);
     } catch (err) {
       error = err instanceof Error ? err.message : 'Failed to create session';
     } finally {

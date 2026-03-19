@@ -25,7 +25,7 @@ class SessionService(private val supabase: SupabaseClient) {
         timerSeconds: Int?,
         promptRequests: List<CreatePromptRequest>,
         creatorDisplayName: String,
-    ): Session {
+    ): Pair<Session, Participant> {
         val code = generateUniqueCode()
 
         val session = supabase.from("sessions").insert(
@@ -48,14 +48,14 @@ class SessionService(private val supabase: SupabaseClient) {
         }
 
         // Auto-join facilitator as participant (M6)
-        createParticipant(
+        val facilitatorParticipant = createParticipant(
             sessionId = session.id,
             userId = createdByUserId,
             displayName = creatorDisplayName,
             isGuest = false,
         )
 
-        return session
+        return Pair(session, facilitatorParticipant)
     }
 
     suspend fun getSession(sessionId: String): Session? {
@@ -317,6 +317,12 @@ class SessionService(private val supabase: SupabaseClient) {
             select()
             onConflict = "clerk_id"
         }.decodeSingle<User>()
+    }
+
+    suspend fun getUserById(userId: String): User? {
+        return supabase.from("users").select {
+            filter { eq("id", userId) }
+        }.decodeSingleOrNull<User>()
     }
 
     suspend fun getUserByClerkId(clerkId: String): User? {

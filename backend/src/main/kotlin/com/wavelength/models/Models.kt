@@ -106,6 +106,12 @@ data class CreatePromptRequest(
 )
 
 @Serializable
+data class CreateSessionResponse(
+    val session: Session,
+    val participantId: String,
+)
+
+@Serializable
 data class JoinSessionRequest(
     val code: String,
     val displayName: String,

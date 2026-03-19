@@ -66,6 +66,8 @@ export interface Response {
 export interface RoundStats {
   average: number;
   spread: number;
+  min: number;
+  max: number;
   spreadLabel: string;
   totalResponses: number;
   abstainedCount: number;
@@ -136,7 +138,7 @@ export interface ResponseCountEvent {
 export interface RevealedResponse {
   id: string;
   participantId: string;
-  displayName: string;
+  displayName: string | null;
   value: number;
 }
 
